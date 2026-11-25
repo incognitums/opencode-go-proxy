@@ -624,11 +624,15 @@ def open_log_window(ic=None, item=None):
         c.pack(padx=16, pady=(12, 6))
 
         # faint stars, so the dark background has some depth
-        rnd = random.Random(7)
+        seed = 7
+        colors = ("#151d26", "#1a2430", "#101720")
         for _ in range(110):
-            x, y = rnd.randrange(W), rnd.randrange(H)
-            c.create_oval(x, y, x + 2, y + 2, outline="",
-                          fill=rnd.choice(("#151d26", "#1a2430", "#101720")))
+            seed = (seed * 1664525 + 1013904223) & 0xFFFFFFFF
+            x = seed % W
+            seed = (seed * 1664525 + 1013904223) & 0xFFFFFFFF
+            y = seed % H
+            seed = (seed * 1664525 + 1013904223) & 0xFFFFFFFF
+            c.create_oval(x, y, x + 2, y + 2, outline="", fill=colors[seed % 3])
 
         def box(x, y, w, h, title):
             c.create_rectangle(x, y, x + w, y + h, fill=NODE, outline=EDGE)

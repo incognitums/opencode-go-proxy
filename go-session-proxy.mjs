@@ -56,9 +56,20 @@ import { Readable, Transform } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
 import { pathToFileURL } from "node:url";
 
+const trimTrailingSlashes = (s) => {
+  let out = String(s ?? "");
+  while (out.endsWith("/")) out = out.slice(0, -1);
+  return out;
+};
+const cleanPathname = (rawUrl) => {
+  const raw = String(rawUrl ?? "/");
+  const qIdx = raw.indexOf("?");
+  return trimTrailingSlashes(qIdx >= 0 ? raw.slice(0, qIdx) : raw);
+};
+
 const PREFERRED_PORT = Number(process.env.PORT ?? 17387);
 const PORT_SCAN = Number(process.env.PORT_SCAN ?? 20);
-const UPSTREAM = (process.env.UPSTREAM ?? "https://opencode.ai/inference/go/v1").replace(/\/+$/, "");
+const UPSTREAM = trimTrailingSlashes(process.env.UPSTREAM ?? "https://opencode.ai/inference/go/v1");
 const SESSION = process.env.OPENCODE_SESSION ?? "ses_proxy_local_0001";
 const SESSION_MODE = process.env.SESSION_MODE ?? "conversation";
 const LOG = process.env.LOG === "1";
@@ -268,9 +279,9 @@ function touchSession(base, conv, now = Date.now()) {
 function pickApiKey(headers) {
   const auth = headers["authorization"];
   if (auth) {
-    const m = /^Bearer\s+(.+)$/i.exec(String(auth));
-    if (m) return m[1].trim();
-    return String(auth).trim();
+    const s = String(auth).trim();
+    if (/^Bearer\s/i.test(s)) return s.slice(6).trim();
+    return s;
   }
   for (const h of ["x-api-key", "api-key", "x-goog-api-key"]) {
     if (headers[h]) return String(headers[h]).trim();
@@ -473,7 +484,7 @@ function historyView(now = Date.now()) {
 }
 
 function pruneDaily() {
-  const keys = Object.keys(stats.daily).sort();
+  const keys = Object.keys(stats.daily).sort((a, b) => a.localeCompare(b));
   while (keys.length > DAILY_MAX_DAYS) delete stats.daily[keys.shift()];
 }
 
@@ -697,24 +708,25 @@ setInterval(refresh, 2000);
 
 const server = http.createServer(async (req, res) => {
   // Local-only reporting endpoints; never forwarded upstream.
-  if (req.method === "GET" && String(req.url).replace(/\?.*$/, "").replace(/\/+$/, "") === "/ui") {
+  const pathname = cleanPathname(req.url);
+  if (req.method === "GET" && pathname === "/ui") {
     res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
     res.end(UI_PAGE);
     return;
   }
-  if (req.method === "GET" && String(req.url).replace(/\?.*$/, "").replace(/\/+$/, "") === "/__stats") {
+  if (req.method === "GET" && pathname === "/__stats") {
     const view = statsView();
     view.account = accountView();
     res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
     res.end(JSON.stringify(view, null, 2));
     return;
   }
-  if (req.method === "GET" && String(req.url).replace(/\?.*$/, "").replace(/\/+$/, "") === "/__stats/history") {
+  if (req.method === "GET" && pathname === "/__stats/history") {
     res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
     res.end(JSON.stringify(historyView(), null, 2));
     return;
   }
-  if (req.method === "POST" && String(req.url).replace(/\?.*$/, "").replace(/\/+$/, "") === "/__stats/reset") {
+  if (req.method === "POST" && pathname === "/__stats/reset") {
     resetStats();
     res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
     res.end(JSON.stringify(statsView()));
